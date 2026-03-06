@@ -2,25 +2,41 @@ import { getServerSession } from "next-auth/next"
 import { authOptions } from "@/lib/auth"
 import { redirect } from "next/navigation"
 import { prisma } from "@/lib/prisma"
+
 import DeleteButton from "./DeleteButton"
 import LogoutButton from "./LogoutButton"
 import AddCategory from "./AddCategory"
+
+import MonthlyChart from "./MonthlyChart"
+
 import Link from "next/link"
 
 export default async function LandingPage() {
 
   const session = await getServerSession(authOptions)
 
-  if (!session) {
-    redirect("/login")
-  }
+  if (!session) redirect("/login")
 
   const userId = session.user.id
+
+  /* USER DATA */
+
+  const user = await prisma.user.findUnique({
+    where: { id: userId }
+  })
+
+  const currency = user?.currency ?? "KES"
+
+  const monthlyBudget = user?.monthlyBudget ?? 0
+
+
+  /* EXPENSES */
 
   const expenses = await prisma.expense.findMany({
     where: { userId },
     orderBy: { date: "desc" }
   })
+
 
   const categories = await prisma.category.findMany({
     where: { userId },
@@ -42,68 +58,125 @@ export default async function LandingPage() {
   const lastName = (session.user as any).lastName ?? ""
 
 
-  /* DASHBOARD STATS */
+  /* STATS */
+
+  const totalExpenses = expenses.length
 
   const totalSpent = expenses.reduce(
-    (sum, expense) => sum + Number(expense.amount),
+    (sum, exp) => sum + Number(exp.amount),
     0
   )
 
-  const expenseCount = expenses.length
 
-  const thisMonth = new Date().getMonth()
+  const now = new Date()
 
-  const monthlyTotal = expenses
-    .filter(e => new Date(e.date).getMonth() === thisMonth)
-    .reduce((sum, e) => sum + Number(e.amount), 0)
+  const spentThisMonth = expenses
+    .filter(exp => {
+      const d = new Date(exp.date)
+
+      return (
+        d.getMonth() === now.getMonth() &&
+        d.getFullYear() === now.getFullYear()
+      )
+    })
+    .reduce((sum, exp) => sum + Number(exp.amount), 0)
 
 
-  /* CATEGORY BREAKDOWN */
+  /* CATEGORY TOTALS */
 
   const categoryTotals: Record<string, number> = {}
 
   expenses.forEach(exp => {
+
     const cat = exp.category
+
     const amount = Number(exp.amount)
 
     categoryTotals[cat] = (categoryTotals[cat] || 0) + amount
+
+  })
+
+  const categoryData = Object.entries(categoryTotals).map(
+    ([category, total]) => ({
+      category,
+      total
+    })
+  )
+
+
+  /* MONTHLY CHART */
+
+  const monthlyMap: Record<string, number> = {}
+
+  expenses.forEach(exp => {
+
+    const date = new Date(exp.date)
+
+    const month = date.toLocaleString("default", { month: "short" })
+
+    const amount = Number(exp.amount)
+
+    monthlyMap[month] = (monthlyMap[month] || 0) + amount
+
   })
 
 
+  const monthlyData = Object.entries(monthlyMap).map(
+    ([month, total]) => ({
+      month,
+      total
+    })
+  )
+
+
+  /* BUDGET LOGIC */
+
+  const percentage =
+    monthlyBudget > 0
+      ? (spentThisMonth / monthlyBudget) * 100
+      : 0
+
+  const remaining = monthlyBudget - spentThisMonth
+
+
   return (
-    <main className="min-h-screen bg-purple-50 px-10 py-10">
+    <main className="min-h-screen bg-purple-50 p-10">
 
       <div className="max-w-7xl mx-auto space-y-10">
+
 
         {/* HEADER */}
 
         <div className="flex justify-between items-center">
 
           <div>
+
             <h1 className="text-4xl font-bold text-purple-600">
               Expense Dashboard
             </h1>
 
             <p className="text-lg text-gray-700">
               {greeting},{" "}
-              <span className="font-bold text-purple-700">
+              <span className="font-semibold text-purple-700">
                 {firstName} {lastName}
-              </span> 👋
+              </span>{" "}
+              👋
             </p>
+
           </div>
 
-          <div className="flex gap-4 items-center">
+          <div className="flex gap-4">
 
             <Link
               href="/categories"
-              className="border border-purple-600 text-purple-600 px-4 py-2 rounded-lg hover:bg-purple-50 transition"
+              className="border border-purple-600 text-purple-600 px-4 py-2 rounded-lg"
             >
               Manage Categories
             </Link>
 
             <Link
               href="/ContactUs"
-              className="border border-purple-600 text-purple-600 px-4 py-2 rounded-lg hover:bg-purple-50 transition"
+              className="border border-purple-600 text-purple-600 px-4 py-2 rounded-lg"
             >
               Contact Support
             </Link>
@@ -116,29 +189,38 @@ export default async function LandingPage() {
 
 
 
-        {/* DASHBOARD CARDS */}
+        {/* STATS */}
 
         <div className="grid grid-cols-3 gap-6">
 
-          <div className="bg-white rounded-xl shadow p-6">
-            <p className="text-gray-500 text-sm">Total Expenses</p>
+          <div className="bg-white p-6 rounded-xl shadow">
+
+            <p className="text-gray-500">Total Expenses</p>
+
             <p className="text-3xl font-bold text-purple-600">
-              {expenseCount}
+              {totalExpenses}
             </p>
+
           </div>
 
-          <div className="bg-white rounded-xl shadow p-6">
-            <p className="text-gray-500 text-sm">Total Spent</p>
+          <div className="bg-white p-6 rounded-xl shadow">
+
+            <p className="text-gray-500">Total Spent</p>
+
             <p className="text-3xl font-bold text-purple-600">
-              ${totalSpent}
+              {currency} {totalSpent.toLocaleString()}
             </p>
+
           </div>
 
-          <div className="bg-white rounded-xl shadow p-6">
-            <p className="text-gray-500 text-sm">This Month</p>
+          <div className="bg-white p-6 rounded-xl shadow">
+
+            <p className="text-gray-500">This Month</p>
+
             <p className="text-3xl font-bold text-purple-600">
-              ${monthlyTotal}
+              {currency} {spentThisMonth.toLocaleString()}
             </p>
+
           </div>
 
         </div>
@@ -147,97 +229,202 @@ export default async function LandingPage() {
 
         {/* TWO COLUMN DASHBOARD */}
 
-        <div className="grid grid-cols-2 gap-10">
+        <div className="grid grid-cols-2 gap-8">
 
 
           {/* ADD EXPENSE */}
 
-          <div className="bg-white p-6 rounded-xl shadow space-y-4">
+          <form
+            action="/api/expenses"
+            method="POST"
+            className="bg-white p-6 rounded-xl shadow space-y-4"
+          >
 
             <h2 className="text-xl font-semibold text-purple-600">
               Add Expense
             </h2>
 
-            <form action="/api/expenses" method="POST" className="space-y-4">
-
-              <input
-                name="amount"
-                placeholder="Amount"
-                className="w-full border border-purple-300 p-2 rounded-lg"
-                required
-              />
-
-              <select
-                name="category"
-                className="w-full border border-purple-300 p-2 rounded-lg"
-                required
-              >
-                <option value="">Select Category</option>
-
-                {categories.map((cat) => (
-                  <option key={cat.id} value={cat.name}>
-                    {cat.name}
-                  </option>
-                ))}
-              </select>
-
-              <AddCategory />
-
-              <input
-                name="note"
-                placeholder="Note"
-                className="w-full border border-purple-300 p-2 rounded-lg"
-              />
-
-              <input
-                type="date"
-                name="date"
-                className="w-full border border-purple-300 p-2 rounded-lg"
-                required
-              />
-
-              <button
-                type="submit"
-                className="w-full bg-purple-600 text-white p-2 rounded-lg hover:bg-purple-700 transition"
-              >
-                Add Expense
-              </button>
-
-            </form>
-
-          </div>
+            <input
+              name="amount"
+              placeholder="Amount"
+              className="w-full border border-purple-300 p-2 rounded-lg"
+              required
+            />
 
 
+            <select
+              name="category"
+              className="w-full border border-purple-300 p-2 rounded-lg"
+              required
+            >
 
-          {/* CATEGORY BREAKDOWN */}
+              <option value="">Select Category</option>
 
-          <div className="bg-white p-6 rounded-xl shadow">
+              {categories.map(cat => (
 
-            <h2 className="text-xl font-semibold text-purple-600 mb-4">
-              Spending by Category
-            </h2>
-
-            <ul className="space-y-3">
-
-              {Object.entries(categoryTotals).map(([category, total]) => (
-
-                <li
-                  key={category}
-                  className="flex justify-between border-b pb-2"
-                >
-                  <span>{category}</span>
-
-                  <span className="font-semibold text-purple-600">
-                    ${total}
-                  </span>
-
-                </li>
+                <option key={cat.id} value={cat.name}>
+                  {cat.name}
+                </option>
 
               ))}
 
-            </ul>
+            </select>
+
+
+            <AddCategory />
+
+
+            <input
+              name="note"
+              placeholder="Note"
+              className="w-full border border-purple-300 p-2 rounded-lg"
+            />
+
+
+            <input
+              type="date"
+              name="date"
+              className="w-full border border-purple-300 p-2 rounded-lg"
+              required
+            />
+
+
+            <button
+              className="w-full bg-purple-600 text-white p-2 rounded-lg"
+            >
+              Add Expense
+            </button>
+
+          </form>
+
+
+
+          {/* RIGHT SIDE */}
+
+          <div className="space-y-6">
+
+            <MonthlyChart data={monthlyData} />
+
+
+
+            {/* BUDGET CARD */}
+
+            <div className="bg-white p-6 rounded-xl shadow space-y-4">
+
+              <h2 className="text-xl font-semibold text-purple-600">
+                Monthly Budget
+              </h2>
+
+
+              {/* SET BUDGET */}
+
+              <form
+                action="/api/budget"
+                method="POST"
+                className="flex gap-3"
+              >
+
+                <input
+                  name="budget"
+                  placeholder="Set monthly budget"
+                  className="border border-purple-300 p-2 rounded-lg"
+                />
+
+                <button className="bg-purple-600 text-white px-4 rounded-lg">
+                  Save
+                </button>
+
+              </form>
+
+
+
+              {/* BUDGET INFO */}
+
+              {monthlyBudget > 0 && (
+
+                <div className="space-y-2">
+
+                  <p>
+                    Budget: {currency} {monthlyBudget.toLocaleString()}
+                  </p>
+
+                  <p>
+                    Spent: {currency} {spentThisMonth.toLocaleString()}
+                  </p>
+
+
+                  {remaining >= 0 ? (
+
+                    <p>
+                      Remaining: {currency} {remaining.toLocaleString()}
+                    </p>
+
+                  ) : (
+
+                    <p className="text-red-500 font-semibold">
+                      Over Budget: {currency} {Math.abs(remaining).toLocaleString()}
+                    </p>
+
+                  )}
+
+
+                  {/* PROGRESS BAR */}
+
+                  <div className="w-full bg-gray-200 rounded-full h-4">
+
+                    <div
+                      className="bg-purple-600 h-4 rounded-full"
+                      style={{
+                        width: `${Math.min(percentage, 100)}%`
+                      }}
+                    />
+
+                  </div>
+
+                  <p className="text-sm text-gray-600">
+                    {percentage.toFixed(0)}% used
+                  </p>
+
+                </div>
+
+              )}
+
+            </div>
 
           </div>
+
+        </div>
+
+
+
+        {/* CATEGORY BREAKDOWN */}
+
+        <div className="bg-white p-6 rounded-xl shadow">
+
+          <h2 className="text-xl font-semibold text-purple-600 mb-4">
+            Spending by Category
+          </h2>
+
+          <ul className="space-y-2">
+
+            {categoryData.map(item => (
+
+              <li
+                key={item.category}
+                className="flex justify-between border-b pb-2"
+              >
+
+                <span>{item.category}</span>
+
+                <span className="text-purple-600 font-semibold">
+                  {currency} {item.total.toLocaleString()}
+                </span>
+
+              </li>
+
+            ))}
+
+          </ul>
 
         </div>
 
@@ -251,55 +438,47 @@ export default async function LandingPage() {
             Your Expenses
           </h2>
 
-          {expenses.length === 0 ? (
-            <p className="text-gray-500">No expenses yet.</p>
-          ) : (
+          <ul className="space-y-3">
 
-            <ul className="space-y-3">
+            {expenses.map(exp => (
 
-              {expenses.map((expense) => (
+              <li
+                key={exp.id}
+                className="flex justify-between items-center border-b pb-2"
+              >
 
-                <li
-                  key={expense.id}
-                  className="flex justify-between items-center border-b pb-2"
-                >
+                <div>
 
-                  <div>
+                  <p className="font-medium">
+                    {exp.category} - {currency} {Number(exp.amount).toLocaleString()}
+                  </p>
 
-                    <p className="font-medium">
-                      {expense.category} - $
-                      {expense.amount.toString()}
-                    </p>
+                  <p className="text-sm text-gray-500">
+                    {exp.note}
+                  </p>
 
-                    <p className="text-sm text-gray-500">
-                      {expense.note}
-                    </p>
+                </div>
 
-                  </div>
+                <div className="flex gap-3">
 
-                  <div className="flex gap-3">
+                  <Link
+                    href={`/expenses/edit/${exp.id}`}
+                    className="text-blue-500 text-sm"
+                  >
+                    Edit
+                  </Link>
 
-                    <Link
-                      href={`/expenses/edit/${expense.id}`}
-                      className="text-blue-500 text-sm"
-                    >
-                      Edit
-                    </Link>
+                  <DeleteButton id={exp.id} />
 
-                    <DeleteButton id={expense.id} />
+                </div>
 
-                  </div>
+              </li>
 
-                </li>
+            ))}
 
-              ))}
-
-            </ul>
-
-          )}
+          </ul>
 
         </div>
-
 
       </div>
 

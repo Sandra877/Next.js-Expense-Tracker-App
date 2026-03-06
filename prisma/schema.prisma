@@ -16,6 +16,9 @@ model User {
   createdAt DateTime  @default(now())
   expenses  Expense[]
   categories Category[]
+  monthlyBudget Int?   
+  currency String? @default("KES")
+
 
 }
 
