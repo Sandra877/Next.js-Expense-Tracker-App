@@ -4,11 +4,13 @@ import { useState } from "react"
 import { useRouter } from "next/navigation"
 
 export default function AddCategory() {
+
   const [show, setShow] = useState(false)
   const [name, setName] = useState("")
   const router = useRouter()
 
-  const handleAdd = async () => {
+  async function addCategory() {
+
     if (!name) return
 
     await fetch("/api/categories", {
@@ -19,36 +21,42 @@ export default function AddCategory() {
 
     setName("")
     setShow(false)
+
     router.refresh()
   }
 
   return (
-    <div className="space-y-2">
-      {!show ? (
-        <button
-          type="button"
-          onClick={() => setShow(true)}
-          className="text-sm text-purple-600 hover:underline"
-        >
-          + Add Category
-        </button>
-      ) : (
-        <div className="flex gap-2">
+    <div>
+
+      <button
+        type="button"
+        onClick={() => setShow(!show)}
+        className="text-purple-600 text-sm"
+      >
+        + Add Category
+      </button>
+
+      {show && (
+        <div className="flex gap-2 mt-2">
+
           <input
             value={name}
             onChange={(e) => setName(e.target.value)}
             placeholder="New category"
-            className="border border-purple-300 p-2 rounded-lg flex-1"
+            className="border border-purple-300 p-2 rounded-lg w-full"
           />
+
           <button
             type="button"
-            onClick={handleAdd}
+            onClick={addCategory}
             className="bg-purple-600 text-white px-3 rounded-lg"
           >
-            Save
+            Add
           </button>
+
         </div>
       )}
+
     </div>
   )
 }

@@ -1,20 +1,30 @@
 import { prisma } from "@/lib/prisma"
-import { getServerSession } from "next-auth"
-import { authOptions } from "@/lib/auth"
 import { NextResponse } from "next/server"
 
-export async function POST(req: Request) {
-  const session = await getServerSession(authOptions)
-  if (!session) return NextResponse.json({}, { status: 401 })
+export async function DELETE(
+  req: Request,
+  { params }: { params: { id: string } }
+) {
 
-  const { name } = await req.json()
-
-  const category = await prisma.category.create({
-    data: {
-      name,
-      userId: session.user.id
-    }
+  await prisma.category.delete({
+    where: { id: params.id }
   })
 
-  return NextResponse.json(category)
+  return NextResponse.json({ success: true })
+}
+
+export async function POST(
+  req: Request,
+  { params }: { params: { id: string } }
+) {
+
+  const formData = await req.formData()
+  const name = formData.get("name") as string
+
+  await prisma.category.update({
+    where: { id: params.id },
+    data: { name }
+  })
+
+  return NextResponse.redirect(new URL("/categories", req.url))
 }

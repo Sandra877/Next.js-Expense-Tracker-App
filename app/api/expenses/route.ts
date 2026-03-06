@@ -24,8 +24,11 @@ export async function POST(req: Request) {
   const amount = formData.get("amount") as string
   const category = formData.get("category") as string
   const customCategory = formData.get("customCategory") as string
+
   const finalCategory =
-    category === "Custom" ? customCategory : category
+    customCategory && customCategory.length > 0
+      ? customCategory
+      : category
   const note = formData.get("note") as string
   const date = formData.get("date") as string
 
